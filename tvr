@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# tvr — Termux VS Code Remote compatibility manager (control-plane CLI).
+#
+# the implementation stage build: read-only help/version only. See docs/API_SPEC.md (command
+# contract), docs/STRUCTURE.md (entry point responsibilities),
+# (phase mapping).
+#
+# Entry point responsibilities (docs/STRUCTURE.md §3):
+#   1. establish its own physical installation path
+#   2. check Bash version
+#   3. set safe process-local defaults
+#   4. load trusted installed modules by absolute path
+#   5. dispatch command arguments
+#   6. normalize exit codes and cleanup
+#
+# The path below is derived from this script's own location, never from the
+# caller's working directory. Modules are trusted installed code; state and
+# configuration are untrusted data and are never sourced (AGENTS.md).
+
+set -u
+# `set -e` is deliberately not used: error handling is explicit everywhere
+# (AGENTS.md shell implementation rules).
+
+# ---------------------------------------------------------------------------
+# Step 1: establish the physical installation path. Fail closed if the
+# platform cannot resolve it (docs/STRUCTURE.md §3; readlink -f is probed by
+# tests/test-toolchain.sh on every supported target).
+# ---------------------------------------------------------------------------
+tvr_entry_self_path() {
+    local target=$1 resolved
+    resolved=$(readlink -f -- "$target" 2>/dev/null) || return 1
+    [ -n "$resolved" ] || return 1
+    printf '%s\n' "$resolved"
+}
+
+TVR_SELF=$(tvr_entry_self_path "$0") || {
+    printf 'tvr: cannot resolve the physical path of this installation (readlink -f unavailable?).\n' >&2
+    exit 3
+}
+TVR_ROOT=$(dirname -- "$TVR_SELF")
+
+# ---------------------------------------------------------------------------
+# Step 2: Bash version gate (the accepted design rule v1 baseline is Bash 5.1 or newer).
+# ---------------------------------------------------------------------------
+tvr_entry_bash_ok() {
+    local major minor
+    major=${BASH_VERSION%%.*}
+    minor=${BASH_VERSION#*.}
+    minor=${minor%%.*}
+    case $major in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    if [ "$major" -gt 5 ]; then
+        return 0
+    fi
+    if [ "$major" -eq 5 ] && [ "$minor" -ge 1 ]; then
+        return 0
+    fi
+    return 1
+}
+
+if ! tvr_entry_bash_ok; then
+    printf 'tvr: Bash %s found; TVR v1 requires Bash >= 5.1 (docs/DECISIONS.md the accepted design rule).\n' \
+        "${BASH_VERSION:-unknown}" >&2
+    exit 3
+fi
+
+# ---------------------------------------------------------------------------
+# Step 3: safe process-local defaults.
+# ---------------------------------------------------------------------------
+umask 077
+
+# ---------------------------------------------------------------------------
+# Step 4: load trusted modules by absolute path.
+# ---------------------------------------------------------------------------
+TVR_LIB="$TVR_ROOT/lib"
+if [ ! -r "$TVR_LIB/common.sh" ] || [ ! -r "$TVR_LIB/cli.sh" ]; then
+    printf 'tvr: required modules missing under %s; installation is incomplete.\n' "$TVR_LIB" >&2
+    exit 3
+fi
+# shellcheck source=lib/common.sh
+. "$TVR_LIB/common.sh"
+# shellcheck source=lib/cli.sh
+. "$TVR_LIB/cli.sh"
+# Optional read-only modules: loaded when present; commands that depend on a
+# missing module degrade to an explicit not-implemented/FAIL report instead
+# of a crash (docs/STRUCTURE.md §3: load trusted installed modules by path).
+if [ -r "$TVR_LIB/diagnostics.sh" ]; then
+    # shellcheck source=lib/diagnostics.sh
+    . "$TVR_LIB/diagnostics.sh"
+fi
+if [ -r "$TVR_LIB/platform.sh" ]; then
+    # shellcheck source=lib/platform.sh
+    . "$TVR_LIB/platform.sh"
+fi
+# the implementation stage modules: strict state engine, transaction
+# machinery, backup engine. Loaded before command dispatch; commands that
+# depend on them degrade explicitly when absent.
+if [ -r "$TVR_LIB/state.sh" ]; then
+    # shellcheck source=lib/state.sh
+    . "$TVR_LIB/state.sh"
+fi
+if [ -r "$TVR_LIB/transaction.sh" ]; then
+    # shellcheck source=lib/transaction.sh
+    . "$TVR_LIB/transaction.sh"
+fi
+if [ -r "$TVR_LIB/backup.sh" ]; then
+    # shellcheck source=lib/backup.sh
+    . "$TVR_LIB/backup.sh"
+fi
+# the implementation stage module: runtime provenance and package
+# management. Same optional-module degradation as above.
+if [ -r "$TVR_LIB/runtime.sh" ]; then
+    # shellcheck source=lib/runtime.sh
+    . "$TVR_LIB/runtime.sh"
+fi
+if [ -r "$TVR_LIB/ssh.sh" ]; then
+    # shellcheck source=lib/ssh.sh
+    . "$TVR_LIB/ssh.sh"
+fi
+
+# Cleanup registered throwaway resources on every exit path, including tvr_die.
+trap 'tvr_run_cleanup' EXIT
+
+# ---------------------------------------------------------------------------
+# Steps 5–6: dispatch and normalize the exit code.
+# ---------------------------------------------------------------------------
+cli_main "$@"
+exit $?
