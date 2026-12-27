@@ -883,7 +883,11 @@ tvr_logical_path_resolve() {
     case $__root in
         HOME)          __root="$HOME" ;;
         PREFIX)        __root="${PREFIX:-}" ;;
-        VSCODE_SERVER) __root="$HOME/.vscode-server" ;;
+        # The server root is the commit-parent directory: Microsoft's layout
+        # is $HOME/.vscode-server/bin/<commit>/... so the documented launcher
+        # path VSCODE_SERVER:<commit>/bin/code-server-linux.sh (DATA_CONTRACTS
+        # §6 example) resolves to the real installed location.
+        VSCODE_SERVER) __root="$HOME/.vscode-server/bin" ;;
         TVR_CONFIG)    __root="$HOME/.config/tvr" ;;
         TVR_STATE)     tvr_state_root __root ;;
     esac

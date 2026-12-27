@@ -68,7 +68,7 @@ else
     fail=$((fail + 1))
     printf 'not ok   status behavior unexpected (rc=%s; output: %s)\n' "$src" "$sout"
 fi
-t "unimplemented doctor exits 2"              2 doctor
+t "doctor runs read-only and exits 0"         0 doctor
 t "status rejects unknown option (exit 2)"    2 status --bogus
 t "status rejects bad --format value (2)"     2 status --format bogus
 t "unimplemented install exits 2"             2 install

@@ -103,3 +103,13 @@ tvr_is_int() {
         *) return 0 ;;
     esac
 }
+
+# tvr_have_function <name> — detects handlers provided by optional modules
+# without depending on load order (used by the command router and the
+# lifecycle module's collectors).
+tvr_have_function() {
+    case $(type -t -- "$1") in
+        function) return 0 ;;
+        *) return 1 ;;
+    esac
+}

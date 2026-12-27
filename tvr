@@ -122,6 +122,13 @@ if [ -r "$TVR_LIB/server.sh" ]; then
     # shellcheck source=lib/server.sh
     . "$TVR_LIB/server.sh"
 fi
+# the implementation stage module: recovery and lifecycle commands (verify
+# router, doctor, sync, repair, rollback, uninstall). Same optional-module
+# degradation as above.
+if [ -r "$TVR_LIB/lifecycle.sh" ]; then
+    # shellcheck source=lib/lifecycle.sh
+    . "$TVR_LIB/lifecycle.sh"
+fi
 
 # Cleanup registered throwaway resources on every exit path, including tvr_die.
 trap 'tvr_run_cleanup' EXIT

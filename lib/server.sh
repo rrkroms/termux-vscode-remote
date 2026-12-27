@@ -73,6 +73,13 @@ tvr_server_launcher_path() {
 #         PROFILE_MATCHED, ALREADY_PATCHED, STRUCTURE_MISMATCH
 # ---------------------------------------------------------------------------
 tvr_server_classify() {
+    # tvr_server_profile_load needs its own scratch record file; a stale or
+    # unset path would mix records across scenarios.
+    if [ -z "${tvr_server_work_rec:-}" ] || [ -e "${tvr_server_work_rec:-}" ]; then
+        tvr_server_work_rec=$(mktemp "${TMPDIR:-/tmp}/tvr-srv-prof.XXXXXX") 2>/dev/null \
+            || { tvr_err 'classify: cannot create a scratch record file'; return "$TVR_EXIT_FAIL"; }
+        tvr_register_cleanup "$tvr_server_work_rec"
+    fi
     local commit_dir=$1 profile_path=${2:-}
     local -n __state=$3
     local -n __detail=$4
@@ -210,7 +217,10 @@ tvr_server_collect_scan_rows() {
         [ -n "$commit" ] || continue
         n=$((n + 1))
         local state='' detail=''
-        tvr_server_classify "$bin_root/$commit" '' state detail
+        # The scan contract (API_SPEC §3) classifies against the configured
+        # launcher profile; with no profile configured every launcher is
+        # UNKNOWN_PROFILE (fail closed).
+        tvr_server_classify "$bin_root/$commit" "${tvr_server_profile_path:-}" state detail
         tvr_diag_add "$record" "server.commit.$commit" "$state" \
             "commit $commit: $detail" \
             "commit=$commit state=$state" \

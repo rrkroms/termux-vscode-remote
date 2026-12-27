@@ -234,12 +234,10 @@ cli_main() {
             cli_cmd_status "$@"
             ;;
         doctor)
-            cli_print_not_implemented "$cmd" "P8"
-            return "$TVR_EXIT_USAGE"
+            doctor_cmd "$@"
             ;;
         verify)
-            cli_print_not_implemented "$cmd" "P8"
-            return "$TVR_EXIT_USAGE"
+            lifecycle_verify_cmd "$@"
             ;;
         install)
             cli_print_not_implemented "$cmd" "P3+"
@@ -255,23 +253,19 @@ cli_main() {
             cli_cmd_server "$@"
             ;;
         sync)
-            cli_print_not_implemented "$cmd" "P8"
-            return "$TVR_EXIT_USAGE"
+            sync_cmd "$@"
             ;;
         repair)
-            cli_print_not_implemented "$cmd" "P8"
-            return "$TVR_EXIT_USAGE"
+            repair_cmd "$@"
             ;;
         rollback)
-            cli_print_not_implemented "$cmd" "P8"
-            return "$TVR_EXIT_USAGE"
+            rollback_cmd "$@"
             ;;
         lock)
             cli_cmd_lock "$@"
             ;;
         uninstall)
-            cli_print_not_implemented "$cmd" "P8"
-            return "$TVR_EXIT_USAGE"
+            uninstall_cmd "$@"
             ;;
         *)
             tvr_err "unknown command: $cmd"
@@ -281,11 +275,3 @@ cli_main() {
     esac
 }
 
-# tvr_have_function <name> — helper so the router can detect handlers provided
-# by optional modules without depending on load order.
-tvr_have_function() {
-    case $(type -t -- "$1") in
-        function) return 0 ;;
-        *) return 1 ;;
-    esac
-}
