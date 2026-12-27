@@ -126,7 +126,8 @@ tvr_lock_classify() {
     line=$(head -n 1 -- "$records")
     local -a f
     read -r -a f <<< "$line"
-    unset IFS
+    IFS=$' 	
+'
     local pid=${f[1]} recorded_identity=${f[2]} recorded_boot=${f[3]}
 
     # Precedence : recorded '-' start-identity is AMBIGUOUS before
@@ -477,7 +478,8 @@ tvr_tx_mod_target_state() {
                 ;;
         esac
     done < "$records"
-    unset IFS
+    IFS=$' 	
+'
     [ "$found" -eq 1 ] || { rm -f -- "$tmp"; return 1; }
     mv -f -- "$tmp" "$records"
 }
@@ -493,6 +495,68 @@ tvr_tx_mod_add_target() {
 tvr_tx_mod_add_step() {
     local operation=$1 target_id=$2 result=$3 exit_code=$4
     local records=${TVR_TX_RECORDS:-}
+    local last=0 seq line f
+    local IFS=$'\t'
+    while IFS= read -r line; do
+        case $line in
+            step$'\t'*)
+                read -r -a f <<< "$line"
+                if [ "${f[1]}" -gt "$last" ]; then
+                    last=${f[1]}
+                fi
+                ;;
+        esac
+    done < "$records"
+    IFS=$' \t\n'
+    seq=$((last + 1))
+    [ "$seq" -le 9999 ] || return 1
+    printf 'step\t%04d\t%s\t%s\t%s\t%s\n' \
+        "$seq" "$operation" "${target_id:--}" "$result" "${exit_code:--}" >> "$records"
+}
+
+tvr_tx_add_step() {
+    local tx_id=$1 operation=$2 target_id=$3 result=$4 exit_code=$5 root=${6:-}
+    tvr_tx_modify "$tx_id" "$root" tvr_tx_mod_add_step 
+        "$operation" "$target_id" "$result" "$exit_code"
+}
+
+# tvr_tx_set_target_field <tx-id> <target-id> <post-sha> <mode-after> <backup-id>
+tvr_tx_set_target_field() {
+    local tx_id=$1 target_id=$2 post_sha=$3 mode_after=$4 backup_id=$5
+    tvr_tx_modify "$tx_id" "" tvr_tx_mod_target_field_value "$target_id" 5 "$post_sha"
+    tvr_tx_modify "$tx_id" "" tvr_tx_mod_target_field_value "$target_id" 7 "$mode_after"
+    tvr_tx_modify "$tx_id" "" tvr_tx_mod_target_field_value "$target_id" 8 "$backup_id"
+}
+
+tvr_tx_mod_target_field_value() {
+    local target_id=$1 field_idx=$2 value=$3
+    local records=${TVR_TX_RECORDS:-}
+    local tmp line IFS=$'	' f found=0
+    tvr_same_dir_temp "$(dirname -- "$records")" '.tvr-tx-tgt' tmp || return 1
+    while IFS= read -r line; do
+        case $line in
+            target$'	'"$target_id"$'	'*)
+                read -r -a f <<< "$line"
+                f[$field_idx]=$value
+                printf 'target	%s	%s	%s	%s	%s	%s	%s	%s	%s	%s
+' 
+                    "${f[1]}" "${f[2]}" "${f[3]}" "${f[4]}" "${f[5]}" 
+                    "${f[6]}" "${f[7]}" "${f[8]}" "${f[9]}" "${f[10]}" >> "$tmp"
+                found=1
+                ;;
+            *) printf '%s
+' "$line" >> "$tmp" ;;
+        esac
+    done < "$records"
+    IFS=$' 	
+'
+    [ "$found" -eq 1 ] || { rm -f -- "$tmp"; return 1; }
+    mv -f -- "$tmp" "$records"
+}
+
+tvr_tx_add_step() {
+    local operation=$1 target_id=$2 result=$3 exit_code=$4
+    local records=${TVR_TX_RECORDS:-}
     # Sequence: 0001 onward, no gaps (docs/DATA_CONTRACTS.md §7).
     local last=0 seq line IFS=$'\t' f
     while IFS= read -r line; do
@@ -505,7 +569,8 @@ tvr_tx_mod_add_step() {
                 ;;
         esac
     done < "$records"
-    unset IFS
+    IFS=$' 	
+'
     seq=$((last + 1))
     [ "$seq" -le 9999 ] || return 1
     printf 'step\t%04d\t%s\t%s\t%s\t%s\n' \
@@ -540,7 +605,8 @@ tvr_tx_mod_step_state() {
                 ;;
         esac
     done < "$records"
-    unset IFS
+    IFS=$' 	
+'
     [ "$found" -eq 1 ] || { rm -f -- "$tmp"; return 1; }
     mv -f -- "$tmp" "$records"
 }
@@ -747,4 +813,11 @@ tvr_tx_scan_incomplete() {
         fi
     done
     return 0
+}
+
+# tvr_tx_set_target_field <tx-id> <target-id> <field-index> <value>
+# Updates one field of a target record. Public API for module callers.
+tvr_tx_set_target_field() {
+    local tx_id=$1 target_id=$2 field_idx=$3 value=$4
+    tvr_tx_modify "$tx_id" "" tvr_tx_mod_target_field_value "$target_id" "$field_idx" "$value"
 }

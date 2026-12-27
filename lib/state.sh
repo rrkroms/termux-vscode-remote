@@ -704,7 +704,8 @@ tvr_state_read() {
         fi
         local IFS=$'\t'
         read -r -a f <<< "$line"
-        unset IFS
+        IFS=$' 	
+'
         local record_name=${f[0]}
         case $schema in
             config|state|profile)

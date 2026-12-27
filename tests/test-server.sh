@@ -265,11 +265,11 @@ HOME="$p6" PREFIX="$p6/prefix" tvr_server_profile_path='' \
 # ---------------------------------------------------------------------------
 # 7. CLI wiring: scan/patch/verify reachable through tvr.
 # ============================================================================
-HOME="$srv" PREFIX="$srv/prefix" "$ROOT/tvr" server scan --format tsv >/dev/null 2>&1
+HOME="$srv" PREFIX="$srv/prefix" bash "$ROOT/tvr" server scan --format tsv >/dev/null 2>&1
 [ $? -eq 0 ] && ok 'tvr server scan reachable (rc 0)' || not_ok 'tvr server scan failed'
-"$ROOT/tvr" server verify "$COMMIT" >/dev/null 2>&1
+bash "$ROOT/tvr" server verify "$COMMIT" >/dev/null 2>&1
 [ $? -eq 0 ] && ok 'tvr server verify reachable' || not_ok 'tvr server verify failed'
-"$ROOT/tvr" server >/dev/null 2>&1
+bash "$ROOT/tvr" server >/dev/null 2>&1
 [ $? -eq 2 ] && ok 'tvr server without subcommand exits 2' || not_ok 'bare server group must exit 2'
 
 printf 'server: %s passed, %s failed\n' "$pass" "$fail"
