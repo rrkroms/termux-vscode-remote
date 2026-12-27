@@ -367,7 +367,8 @@ tvr_runtime_classify() {
 
     local IFS=','
     __fired="${__fired_list[*]:-}"
-    unset IFS
+    IFS=$' 	
+'
     __sig=$(printf '%s\n' "${__sig_list[@]:-}")
 
     # Classification .
@@ -1596,7 +1597,8 @@ tvr_runtime_version_ge() {
     local IFS='.-+'
     read -r -a pa <<< "$a"
     read -r -a pb <<< "$b"
-    unset IFS
+    IFS=$' 	
+'
     local i v1 v2
     for i in 0 1 2 3; do
         v1=${pa[i]:-0}

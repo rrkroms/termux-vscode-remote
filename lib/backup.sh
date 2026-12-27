@@ -42,7 +42,8 @@ tvr_backup_manifest_read() {
     local -a f
     local IFS=$'\t'
     read -r -a f <<< "$line"
-    unset IFS
+    IFS=$' 	
+'
     [ "${#f[@]}" -eq 10 ] || return 8
     [ "${f[1]}" = "$bk_id" ] || return 8
     local joined
@@ -132,7 +133,8 @@ tvr_backup_verify() {
     local -a f
     local IFS=$'\t'
     read -r -a f <<< "$joined"
-    unset IFS
+    IFS=$' 	
+'
     local bdir
     tvr_backup_dir "$root" bdir
     local original="$bdir/$bk_id/original"
@@ -165,7 +167,8 @@ tvr_backup_restore() {
     local -a f
     local IFS=$'\t'
     read -r -a f <<< "$joined"
-    unset IFS
+    IFS=$' 	
+'
     local bdir
     tvr_backup_dir "$root" bdir
     local original="$bdir/$bk_id/original"
