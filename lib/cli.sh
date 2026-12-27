@@ -160,6 +160,25 @@ cli_cmd_runtime() {
 # ssh group (docs/API_SPEC.md §5;): status/verify/
 # test-command are read-only; configure and verify-session are mutating and
 # carry their own approval/session gates.
+cli_cmd_server() {
+    if [ "$#" -eq 0 ]; then
+        tvr_err "server requires a subcommand: scan | verify | patch | restore"
+        return "$TVR_EXIT_USAGE"
+    fi
+    local sub=$1
+    shift
+    case $sub in
+        scan)    server_scan_cmd "$@" ;;
+        verify)  server_verify_cmd "$@" ;;
+        patch)   server_patch_cmd "$@" ;;
+        restore) server_restore_cmd "$@" ;;
+        *)
+            tvr_err "unknown server subcommand: $sub"
+            return "$TVR_EXIT_USAGE"
+            ;;
+    esac
+}
+
 cli_cmd_ssh() {
     if [ "$#" -eq 0 ]; then
         tvr_err "ssh requires a subcommand: status | configure | verify | test-command | verify-session"

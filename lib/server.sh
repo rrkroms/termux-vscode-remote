@@ -286,7 +286,7 @@ server_patch_cmd() {
     tvr_server_launcher_path "$commit_dir" launcher
 
     local state='' detail=''
-    tvr_server_classify "$commit_dir" "$tvr_server_profile_path" state detail
+    tvr_server_classify "$commit_dir" "${tvr_server_profile_path:-}" state detail
     case $state in
         PROFILE_MATCHED) : ;;
         ALREADY_PATCHED)
@@ -309,7 +309,7 @@ server_patch_cmd() {
 
     # Profile facts.
     local prof_id='' prof_sha='' prof_status='' prof_mode=''
-    tvr_server_profile_load "$tvr_server_profile_path" prof_id prof_sha prof_status prof_mode || {
+    tvr_server_profile_load "${tvr_server_profile_path:-}" prof_id prof_sha prof_status prof_mode || {
         tvr_err 'server patch: the profile could not be loaded'
         return "$TVR_EXIT_UNKNOWN_LAUNCHER"
     }
@@ -463,7 +463,7 @@ server_verify_cmd() {
     : > "$record" || tvr_die "$TVR_EXIT_FAIL" 'cannot write the check record'
 
     local state='' detail=''
-    tvr_server_classify "$commit_dir" "$tvr_server_profile_path" state detail
+    tvr_server_classify "$commit_dir" "${tvr_server_profile_path:-}" state detail
     tvr_diag_add "$record" "server.verify.$commit" "$state" \
         "commit $commit: $detail" \
         "commit=$commit state=$state" \
@@ -570,7 +570,7 @@ server_restore_cmd() {
     # IS the post-patch hash. If the insertion is gone, the launcher was
     # modified and the restore refuses (never overwrite user edits).
     local post_sha=''
-    post_sha=$(cat "$state_root/backups/$bk_id/post-sha256" 2>/dev/null | head -1)
+    post_sha=$(tvr_server_find_post_sha "$state_root" "$commit" "$orig_sha")
     if [ -z "$post_sha" ]; then
         tvr_err 'server restore: the post-patch hash was not recorded; manual review required'
         tvr_tx_abort "$tx_id"
@@ -590,6 +590,37 @@ server_restore_cmd() {
 }
 
 
+
+# tvr_server_find_post_sha <state-root> <commit> <orig-sha>
+# Locates the patch-time transaction target record for this launcher and
+# prints the recorded post-patch sha256. Empty output means not recorded.
+tvr_server_find_post_sha() {
+    local state_root=$1 commit=$2 orig_sha=$3
+    local lp_enc=''
+    tvr_codec_encode "VSCODE_SERVER:$commit/bin/code-server-linux.sh" lp_enc || return 0
+    local tx_dir manifest line f
+    local IFS=$'\t'
+    for tx_dir in "$state_root/transactions"/*/; do
+        [ -d "$tx_dir" ] || continue
+        manifest="${tx_dir}manifest.v1"
+        [ -f "$manifest" ] || continue
+        grep -qF "$lp_enc" "$manifest" 2>/dev/null || continue
+        grep -qF "$orig_sha" "$manifest" 2>/dev/null || continue
+        while IFS= read -r line; do
+            case $line in
+                target$'\t'*)
+                    read -r -a f <<< "$line"
+                    if [ "${#f[@]}" -eq 11 ] && [ "${f[3]}" = "$lp_enc" ] \
+                        && [ "${f[4]}" = "$orig_sha" ] && [ "${f[5]}" != '-' ]; then
+                        printf '%s\n' "${f[5]}"
+                        return 0
+                    fi
+                    ;;
+            esac
+        done < "$manifest"
+    done
+    return 0
+}
 
 # ---------------------------------------------------------------------------
 # server scan (read-only entry).

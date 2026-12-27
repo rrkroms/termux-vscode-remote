@@ -188,7 +188,7 @@ HOME="$srv" PREFIX="$srv/prefix" tvr_server_profile_path="$prof" \
 grep -q 'insertion: exactly one block after the ROOT assignment' "$work/dry.out" \
     && ok 'dry-run plan describes the insertion' \
     || not_ok 'dry-run plan missing insertion description'
-[ ! -e "$srv/home/.local/state/tvr" ] \
+[ ! -e "$srv/.local/state/tvr" ] \
     && ok 'dry-run performs no transaction' \
     || not_ok 'dry-run wrote state'
 
@@ -213,11 +213,13 @@ post_mode=''; tvr_file_mode "$launcher" post_mode
 cmp -s "$srv/.vscode-server/bin/$COMMIT/bin/node" <(printf '#!/bin/sh\necho "synthetic-node v0"\n') \
     && ok 'node payload untouched' || not_ok 'node payload modified'
 # Transaction recorded.
-tx_dir=$(ls -d "$srv/.local/state/tvr/transactions"/*/ 2>/dev/null | tail -1)
+tx_dir=""
+for d in "$srv/.local/state/tvr/transactions"/*/; do [ -d "$d" ] && tx_dir=$d && break; done
 [ -n "$tx_dir" ] && grep -q 'server-launcher' "${tx_dir}manifest.v1" \
     && ok 'transaction records the launcher target' || not_ok 'transaction missing'
 # Backup verifies.
-bk_id=$(ls "$srv/.local/state/tvr/backups" 2>/dev/null | tail -1)
+bk_id=""
+for d in "$srv/.local/state/tvr/backups"/*/; do [ -d "$d" ] && bk_id=$(basename "$d") && break; done
 tvr_backup_verify "$srv/.local/state/tvr" "$bk_id" \
     && ok 'the launcher backup verifies' || not_ok 'backup verification failed'
 
@@ -267,9 +269,9 @@ HOME="$p6" PREFIX="$p6/prefix" tvr_server_profile_path='' \
 # ============================================================================
 HOME="$srv" PREFIX="$srv/prefix" bash "$ROOT/tvr" server scan --format tsv >/dev/null 2>&1
 [ $? -eq 0 ] && ok 'tvr server scan reachable (rc 0)' || not_ok 'tvr server scan failed'
-bash "$ROOT/tvr" server verify "$COMMIT" >/dev/null 2>&1
+HOME="$srv" PREFIX="$srv/prefix" bash "$ROOT/tvr" server verify "$COMMIT" >/dev/null 2>&1
 [ $? -eq 0 ] && ok 'tvr server verify reachable' || not_ok 'tvr server verify failed'
-bash "$ROOT/tvr" server >/dev/null 2>&1
+HOME="$srv" PREFIX="$srv/prefix" bash "$ROOT/tvr" server >/dev/null 2>&1
 [ $? -eq 2 ] && ok 'tvr server without subcommand exits 2' || not_ok 'bare server group must exit 2'
 
 printf 'server: %s passed, %s failed\n' "$pass" "$fail"

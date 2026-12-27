@@ -522,34 +522,31 @@ tvr_tx_add_step() {
 
 # tvr_tx_set_target_field <tx-id> <target-id> <post-sha> <mode-after> <backup-id>
 tvr_tx_set_target_field() {
-    local tx_id=$1 target_id=$2 post_sha=$3 mode_after=$4 backup_id=$5
-    tvr_tx_modify "$tx_id" "" tvr_tx_mod_target_field_value "$target_id" 5 "$post_sha"
-    tvr_tx_modify "$tx_id" "" tvr_tx_mod_target_field_value "$target_id" 7 "$mode_after"
-    tvr_tx_modify "$tx_id" "" tvr_tx_mod_target_field_value "$target_id" 8 "$backup_id"
+    local tx_id=$1 target_id=$2 field_idx=$3 value=$4
+    tvr_tx_modify "$tx_id" "" tvr_tx_mod_target_field_value \
+        "$target_id" "$field_idx" "$value"
 }
 
 tvr_tx_mod_target_field_value() {
     local target_id=$1 field_idx=$2 value=$3
     local records=${TVR_TX_RECORDS:-}
-    local tmp line IFS=$'	' f found=0
+    local tmp line f found=0
+    local IFS=$'\t'
     tvr_same_dir_temp "$(dirname -- "$records")" '.tvr-tx-tgt' tmp || return 1
     while IFS= read -r line; do
         case $line in
-            target$'	'"$target_id"$'	'*)
+            target$'\t'"$target_id"$'\t'*)
                 read -r -a f <<< "$line"
                 f[$field_idx]=$value
-                printf 'target	%s	%s	%s	%s	%s	%s	%s	%s	%s	%s
-' 
-                    "${f[1]}" "${f[2]}" "${f[3]}" "${f[4]}" "${f[5]}" 
+                printf 'target\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+                    "${f[1]}" "${f[2]}" "${f[3]}" "${f[4]}" "${f[5]}" \
                     "${f[6]}" "${f[7]}" "${f[8]}" "${f[9]}" "${f[10]}" >> "$tmp"
                 found=1
                 ;;
-            *) printf '%s
-' "$line" >> "$tmp" ;;
+            *) printf '%s\n' "$line" >> "$tmp" ;;
         esac
     done < "$records"
-    IFS=$' 	
-'
+    IFS=$' \t\n'
     [ "$found" -eq 1 ] || { rm -f -- "$tmp"; return 1; }
     mv -f -- "$tmp" "$records"
 }
