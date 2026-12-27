@@ -60,10 +60,27 @@ tvr_server_list_commits() {
     return 0
 }
 
+# tvr_server_launcher_rel <commit-dir> <out> — the launcher's relative name.
+# Microsoft renamed the launcher across server versions ('bin/code-server-
+# linux.sh' upstream, 'bin/code-server' in current builds); the installed
+# name is discovered per commit, never hard-coded (R-05 maintenance rule).
+tvr_server_launcher_rel() {
+    local -n __out=$2
+    if [ -f "$1/bin/code-server-linux.sh" ]; then
+        __out='bin/code-server-linux.sh'
+    elif [ -f "$1/bin/code-server" ]; then
+        __out='bin/code-server'
+    else
+        __out='bin/code-server-linux.sh'
+    fi
+}
+
 # tvr_server_launcher_path <commit-dir> <out> — the expected launcher path.
 tvr_server_launcher_path() {
     local -n __out=$2
-    __out="$1/bin/code-server-linux.sh"
+    local __rel
+    tvr_server_launcher_rel "$1" __rel
+    __out="$1/$__rel"
 }
 
 # ---------------------------------------------------------------------------
@@ -86,7 +103,7 @@ tvr_server_classify() {
     __state='NOT_DISCOVERED'
     __detail=''
 
-    local launcher
+    local launcher launcher_rel=''
     tvr_server_launcher_path "$commit_dir" launcher
     if [ ! -d "$commit_dir" ]; then
         __detail='commit directory absent'
@@ -95,12 +112,16 @@ tvr_server_classify() {
     __state='DISCOVERED'
     if [ ! -f "$launcher" ]; then
         __state='NO_LAUNCHER'
-        __detail="launcher=PREFIX-ish:bin/code-server-linux.sh(absent)"
+        __detail="launcher=HOME/.vscode-server/<commit>/{bin/code-server-linux.sh|bin/code-server}(both absent)"
         return 0
     fi
-    if [ ! -f "$commit_dir/bin/node" ] || [ ! -f "$commit_dir/out/server-main.js" ]; then
+    # Node sits at the commit root in current builds and under bin/ in the
+    # upstream layout; accept either (the launcher resolves $ROOT/... the
+    # same way at runtime).
+    if [ ! -f "$commit_dir/out/server-main.js" ] \
+            || { [ ! -f "$commit_dir/node" ] && [ ! -f "$commit_dir/bin/node" ]; }; then
         __state='INCOMPLETE'
-        __detail='the commit lacks bin/node or out/server-main.js (installation incomplete)'
+        __detail='the commit lacks node (root or bin/) or out/server-main.js (installation incomplete)'
         return 0
     fi
     if [ -L "$launcher" ]; then
@@ -294,6 +315,7 @@ server_patch_cmd() {
     tvr_server_bin_root "$home" bin_root
     commit_dir="$bin_root/$commit"
     tvr_server_launcher_path "$commit_dir" launcher
+    tvr_server_launcher_rel "$commit_dir" launcher_rel
 
     local state='' detail=''
     tvr_server_classify "$commit_dir" "${tvr_server_profile_path:-}" state detail
@@ -327,7 +349,7 @@ server_patch_cmd() {
     if [ "$dry_run" -eq 1 ]; then
         tvr_out 'server patch — plan (dry-run: no action will be taken)'
         tvr_out "  commit: $commit"
-        tvr_out "  launcher: HOME/.vscode-server/bin/$commit/bin/code-server-linux.sh"
+        tvr_out "  launcher: HOME/.vscode-server/bin/$commit/$launcher_rel"
         tvr_out "  profile: $prof_id (enabled; fixture sha256 and structure verified)"
         tvr_out '  insertion: exactly one block after the ROOT assignment:'
         printf '%s\n' "$TVR_SERVER_PATCH_LINES" | sed 's/^/    | /'
@@ -347,7 +369,7 @@ server_patch_cmd() {
     local mode_before=''
     tvr_file_mode "$launcher" mode_before || { tvr_tx_abort "$tx_id"; return "$TVR_EXIT_FAIL"; }
     tvr_tx_add_target "$tx_id" 't-launcher' server-launcher \
-        "VSCODE_SERVER:$commit/bin/code-server-linux.sh" "$pre_sha" "$mode_before"
+        "VSCODE_SERVER:$commit/$launcher_rel" "$pre_sha" "$mode_before"
     tvr_tx_add_step "$tx_id" 'backup:launcher' 't-launcher' planned '-'
     tvr_tx_add_step "$tx_id" 'patch:launcher' 't-launcher' planned '-'
     tvr_tx_add_step "$tx_id" 'verify:launcher' 't-launcher' planned '-'
@@ -465,6 +487,7 @@ server_verify_cmd() {
     tvr_server_bin_root "$home" bin_root
     commit_dir="$bin_root/$commit"
     tvr_server_launcher_path "$commit_dir" launcher
+    tvr_server_launcher_rel "$commit_dir" launcher_rel
 
     local tmp record
     tmp=$(tvr_make_temp_root) || tvr_die "$TVR_EXIT_FAIL" 'cannot create a temporary root'
@@ -518,6 +541,7 @@ server_restore_cmd() {
     tvr_server_bin_root "$home" bin_root
     commit_dir="$bin_root/$commit"
     tvr_server_launcher_path "$commit_dir" launcher
+    tvr_server_launcher_rel "$commit_dir" launcher_rel
 
     # Find the newest verified backup for this launcher.
     local state_root
@@ -528,7 +552,7 @@ server_restore_cmd() {
         bk_manifest="${bk_dir}manifest.v1"
         [ -f "$bk_manifest" ] || continue
         if grep -q "server-launcher" "$bk_manifest" 2>/dev/null \
-                && grep -q "VSCODE_SERVER:$commit/bin/code-server-linux.sh" "$bk_manifest" 2>/dev/null; then
+                && grep -q "VSCODE_SERVER:$commit/$launcher_rel" "$bk_manifest" 2>/dev/null; then
             bk_id=${bk_dir%/}
             bk_id=${bk_id##*/}
         fi
@@ -606,8 +630,9 @@ server_restore_cmd() {
 # prints the recorded post-patch sha256. Empty output means not recorded.
 tvr_server_find_post_sha() {
     local state_root=$1 commit=$2 orig_sha=$3
-    local lp_enc=''
-    tvr_codec_encode "VSCODE_SERVER:$commit/bin/code-server-linux.sh" lp_enc || return 0
+    local lp_enc='' launcher_rel=''
+    tvr_server_launcher_rel "$HOME/.vscode-server/bin/$commit" launcher_rel
+    tvr_codec_encode "VSCODE_SERVER:$commit/$launcher_rel" lp_enc || return 0
     local tx_dir manifest line f
     local IFS=$'\t'
     for tx_dir in "$state_root/transactions"/*/; do
