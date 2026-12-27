@@ -118,6 +118,10 @@ if [ -r "$TVR_LIB/ssh.sh" ]; then
     # shellcheck source=lib/ssh.sh
     . "$TVR_LIB/ssh.sh"
 fi
+if [ -r "$TVR_LIB/server.sh" ]; then
+    # shellcheck source=lib/server.sh
+    . "$TVR_LIB/server.sh"
+fi
 
 # Cleanup registered throwaway resources on every exit path, including tvr_die.
 trap 'tvr_run_cleanup' EXIT

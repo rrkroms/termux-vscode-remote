@@ -233,8 +233,7 @@ cli_main() {
             cli_cmd_ssh "$@"
             ;;
         server)
-            cli_print_not_implemented "$cmd" "P6"
-            return "$TVR_EXIT_USAGE"
+            cli_cmd_server "$@"
             ;;
         sync)
             cli_print_not_implemented "$cmd" "P8"
