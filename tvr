@@ -122,6 +122,11 @@ if [ -r "$TVR_LIB/server.sh" ]; then
     # shellcheck source=lib/server.sh
     . "$TVR_LIB/server.sh"
 fi
+# Launcher profile storage (docs/CONFIGURATION.md §9): TVR-owned config
+# path, installed locally per device; absent by default (no production
+# profile ships enabled).
+tvr_server_profile_path="${PREFIX:-}/etc/tvr/launcher-profile"
+[ -n "${PREFIX:-}" ] && [ -f "$tvr_server_profile_path" ] || tvr_server_profile_path=''
 # the implementation stage module: recovery and lifecycle commands (verify
 # router, doctor, sync, repair, rollback, uninstall). Same optional-module
 # degradation as above.

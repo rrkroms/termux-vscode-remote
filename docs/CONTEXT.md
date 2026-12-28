@@ -352,3 +352,24 @@ produced the following verified observations:
 Environment note for testers: the tool/session shell must carry the normal Termux `LD_PRELOAD` (`libtermux-exec-ld-preload.so`) for `#!/usr/bin/env` shebangs to resolve; a shell started without it cannot directly exec `./tvr` (kernel returns ENOENT for `/usr/bin/env`) — child bash processes load the preload at startup and are unaffected. This is a session artifact, not a TVR defect.
 
 Test counts at record time: CLI parser 27/27, platform 62/62, toolchain 21/21, transaction 33/33 (including a 12-round SIGKILL chaos loop and an 8-process parallel lock race), TSV codec/parser 63/63, state 18/18, backup 19/19, lock 29/29 (including the `-`-identity recovery-precedence cases) — `bash -n` syntax gate green over all shell files. Android API level and kernel release remain uncaptured for this record; they are release-gate items (see the release-gate notes).
+
+## 16. Live launcher fixture record (2026-12-28, verified on the reference device)
+
+The installed server (VS Code Stable 1.151.1, AArch64) launcher fixture was
+captured on the reference AArch64 device and recorded for the production
+launcher profile `real-aarch64-1-151-1`:
+
+- server commit directory and launcher relative path match the profile;
+- launcher mode `700`; the launcher already contains the accepted insertion
+  (`unset LD_PRELOAD` after the root assignment, before the patchelf
+  condition), applied before TVR existed and preserved untouched;
+- the profile fixture hash equals the current launcher bytes, so `server
+  scan` classifies the state `ALREADY_PATCHED` and the patch engine refuses
+  further modification (verified live; fail-closed order: structure,
+  already-patched, hash);
+- launcher name discovery: this build ships `bin/code-server` (not
+  `bin/code-server-linux.sh`) and `node` at the commit root; discovery
+  accepts both layouts (server module and runtime verify node probe);
+- the scoped-loader Node verification passes against the live server binary;
+- Android-in-Android VM targets cannot run the glibc loader (§15) — the
+  reference device is real hardware.

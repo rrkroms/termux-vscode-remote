@@ -1840,7 +1840,14 @@ tvr_runtime_verify_collect() {
     local server_root="$HOME/.vscode-server" node_bin='' commit_dir
     if [ -d "$server_root/bin" ]; then
         for commit_dir in "$server_root"/bin/*/; do
-            [ -f "${commit_dir}bin/node" ] && node_bin="${commit_dir}bin/node" && break
+            # Node sits at the commit root in current builds and under bin/
+            # in the upstream layout; accept either (server.sh does the same).
+            if [ -f "${commit_dir}node" ]; then
+                node_bin="${commit_dir}node"
+            elif [ -f "${commit_dir}bin/node" ]; then
+                node_bin="${commit_dir}bin/node"
+            fi
+            [ -n "$node_bin" ] && break
         done
     fi
     if [ -n "$node_bin" ]; then

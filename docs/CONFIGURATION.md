@@ -151,3 +151,13 @@ For Pacman-format Termux, TVR v1 must not install, switch managers, add `gpkg` o
 Do not add an APT key manually. `termux-keyring` currently excludes the `termux-pacman` key from APT trusted-key links, so the Pacman organization key must not be imported into APT as a shortcut. APT must verify the glibc feed's signed metadata through the existing Termux APT trust chain; TVR additionally confirms the metadata with gpgv against the device's trusted keyrings and blocks installation when nothing verifies. No fingerprint is pinned in TVR source. [R-19] (amended 2026-12-28; see the decision log)
 
 Package-manager operations may change dependencies and run maintainer scripts. They are recorded as external effects and are not rolled back by restoring files. TVR leaves installed shared glibc packages in place during normal uninstall.
+
+## 10. Launcher profile storage
+
+The launcher profile file is TVR-owned configuration, installed locally per
+device at `$PREFIX/etc/tvr/launcher-profile` (mode 600). It is never shipped
+in the public repository: profile IDs are compiled into the release
+(`DATA_CONTRACTS.md §9`), and the fixture evidence lives in the local QA
+record (`CONTEXT.md`). The entry point uses this path only when the file
+exists; without it, no production profile is enabled and every launcher is
+`UNKNOWN_PROFILE` (fail closed).

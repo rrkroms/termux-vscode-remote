@@ -27,8 +27,11 @@ unset LD_PRELOAD'
 tvr_server_work_rec=$(mktemp "${TMPDIR:-/tmp}/tvr-srv-prof.XXXXXX" 2>/dev/null) || tvr_server_work_rec=''
 # Profile ids this build accepts (docs/DATA_CONTRACTS.md §9: "V1 accepts
 # only profile ids compiled into the release"). The synthetic id is for the
-# test suite; no production profile ships enabled.
-TVR_SERVER_PROFILE_IDS='synthetic-test'
+# test suite. `real-aarch64-1-151-1` covers the live-captured launcher of
+# the 1.151.1 server build on AArch64 (fixture evidence: docs/CONTEXT.md
+# QA record); the production profile file is installed locally, never
+# shipped in the public repository.
+TVR_SERVER_PROFILE_IDS='synthetic-test real-aarch64-1-151-1'
 
 # ---------------------------------------------------------------------------
 # Discovery (docs/IDENTITY_MODEL.md §3).
