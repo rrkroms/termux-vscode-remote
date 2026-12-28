@@ -982,9 +982,42 @@ tvr_runtime_feed_stanza_delta() {
             esac
         fi
     done <<< "$post_entries"
-    [ "$__n_new" -eq 1 ] || return 1
-    [ -n "$__uri" ] && [ -n "$__dist" ] && [ -n "$__comp" ] || return 1
-    return 0
+    if [ "$__n_new" -eq 1 ]; then
+        [ -n "$__uri" ] && [ -n "$__dist" ] && [ -n "$__comp" ] || return 1
+        return 0
+    fi
+    # Resume path: a previous run (or interrupted install) already configured
+    # the feed, so the delta is zero. Identify the feed from the file list the
+    # installed source-enabler package owns (dpkg's plain info file — read
+    # only, zero execution): exactly one entry from the package's own sources
+    # file is the feed. Ambiguity fails closed.
+    if [ "$__n_new" -eq 0 ]; then
+        local __info="$__prefix/var/lib/dpkg/info/glibc-repo.list" __owned __f2 __line2 __toks2
+        [ -f "$__info" ] || return 1
+        __owned=''
+        while IFS= read -r __owned || [ -n "$__owned" ]; do
+            case $__owned in
+                */etc/apt/sources.list.d/*.list) break ;;
+                *) __owned='' ;;
+            esac
+        done < "$__info"
+        [ -n "$__owned" ] && [ -f "$__owned" ] || return 1
+        while IFS= read -r __line2 || [ -n "$__line2" ]; do
+            [ -n "$__line2" ] || continue
+            case $__line2 in '#'*) continue ;; esac
+            read -r -a __toks2 <<< "$__line2" || continue
+            [ "${#__toks2[@]}" -ge 3 ] || continue
+            [ "$__n_new" -eq 0 ] || return 1
+            __n_new=1
+            __uri=${__toks2[1]}
+            __dist=${__toks2[2]}
+            __comp=${__toks2[3]:-}
+        done < "$__owned"
+        [ "$__n_new" -eq 1 ] || return 1
+        [ -n "$__uri" ] && [ -n "$__dist" ] && [ -n "$__comp" ] || return 1
+        return 0
+    fi
+    return 1
 }
 
 # tvr_runtime_inrelease_path <prefix> <uri> <dist> <out-path>
