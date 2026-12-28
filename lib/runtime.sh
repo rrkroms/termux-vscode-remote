@@ -8,29 +8,19 @@
 # single dispatch function tvr_runtime_pkg_backend; no other code in this
 # module invokes apt/apt-get/apt-cache/dpkg/pacman/pkg (grep-able rule).
 #
-# Release gate (the accepted design rule, API_SPEC §4): TVR_APT_SIGNER_FINGERPRINT is a
-# compiled constant that is EMPTY until release QA independently reviews and
-# pins the exact glibc feed signer fingerprint. While it is empty,
-# `tvr runtime install` prints the plan + the blocking gate and exits 10
-# before any transaction, lock, package action, index refresh or network
-# use. --yes cannot bypass it. The full SECURITY §4 sequence is implemented
-# below and becomes reachable only through the pin accessor (tests override
-# the accessor in-process).
+# Signature trust model (API_SPEC §4): the device's existing trusted APT
+# keyring is the trust anchor — the same one every normal `pkg install`
+# relies on. TVR adds no key of its own and pins nothing. Before any
+# runtime package is installed, TVR confirms the feed metadata (InRelease)
+# with gpgv against the keyrings apt already trusts, records the signer
+# evidence in the provenance ledger, and fails closed (exit 10, before any
+# package action beyond the index refresh) when nothing verifies.
 #
-# Evidence labels: the fingerprint-extraction helper reads APT's own
-# verification evidence (the feed InRelease file APT only stores after
-# accepting its signature) and scans it for a labeled signer-fingerprint
-# line. That line is a FIXTURE-SCOPED best-effort probe: no generic
-# Bash-only method is proven to expose the signer on every APT build, so
-# extraction failure is fail-closed (exit 10, "extraction unreliable") and
-# release QA must capture and pin the exact tested method
-# (docs/TESTING.md §5 item 6, the accepted design rule). Label: assumed/unverified.
+# Evidence labels: the fingerprint extraction is a best-effort probe of the
+# verified InRelease for a labeled Fingerprint: line; absence records '-'
+# with signature_status=verified. Verification failure is fail-closed.
 
 # ---------------------------------------------------------------------------
-# Compiled release-pin constants . Read ONLY through
-# tvr_runtime_pinned_fingerprint. Never widen this surface.
-# ---------------------------------------------------------------------------
-TVR_APT_SIGNER_FINGERPRINT=''
 # Community glibc feed identity recorded in state.v1 provenance
 # (docs/DATA_CONTRACTS.md §5; CONFIGURATION.md §9). The feed stanza itself is
 # configured by the `glibc-repo` package post-install (R-18) — TVR never
@@ -43,14 +33,8 @@ TVR_RUNTIME_CORE_PKGS='glibc patchelf-glibc'
 TVR_RUNTIME_OPTIONAL_PKGS='glibc-runner'
 
 # ---------------------------------------------------------------------------
-# Pin accessor + comparator (pure, unit-testable).
+# Fingerprint shape checker (pure, unit-testable).
 # ---------------------------------------------------------------------------
-
-# tvr_runtime_pinned_fingerprint — prints the pinned fingerprint (possibly
-# empty). Pure.
-tvr_runtime_pinned_fingerprint() {
-    printf '%s' "$TVR_APT_SIGNER_FINGERPRINT"
-}
 
 # tvr_runtime_hex_fingerprint_ok <value> — 64+ hex characters (full
 # fingerprint shape; SHA-256-era 64 hex, longer allowed). Internal.
@@ -61,23 +45,6 @@ tvr_runtime_hex_fingerprint_ok() {
         *[!0-9a-fA-F]*) return 1 ;;
     esac
     [ "${#v}" -ge 64 ]
-}
-
-# tvr_runtime_fingerprint_matches <actual> <pinned>
-#   0 — both are full (64+ hex char) fingerprints and equal case-insensitively
-#   1 — both well-formed but different, or <actual> is not a comparable full
-#       fingerprint while the pin is (mismatch; fail closed)
-#   2 — the PIN is empty or malformed (the gate itself is unusable)
-tvr_runtime_fingerprint_matches() {
-    local actual=${1:-} pinned=${2:-}
-    if ! tvr_runtime_hex_fingerprint_ok "$pinned"; then
-        return 2
-    fi
-    if ! tvr_runtime_hex_fingerprint_ok "$actual"; then
-        return 1
-    fi
-    local a=${actual,,} p=${pinned,,}
-    [ "$a" = "$p" ]
 }
 
 # ---------------------------------------------------------------------------
@@ -1061,6 +1028,43 @@ tvr_runtime_inrelease_path() {
 # NO gpgv is invoked — reading APT's stored evidence avoids a new dependency
 # . Release QA must capture and pin the exact tested method
 # (docs/TESTING.md §5 item 6). Label: assumed/unverified.
+# tvr_runtime_verify_feed_signature <inrelease-file> <out-fp-var>
+# Confirms the feed metadata with gpgv against the existing trusted APT
+# keyrings of the device (the same keys every normal `pkg install` relies
+# on). TVR adds no key and pins nothing; this is an evidence-and-fail-fast
+# step, not a new trust decision. On success the out-var holds the signer
+# fingerprint when a labeled Fingerprint: line exists in the verified
+# metadata, else '-'. TVR_RUNTIME_VERIFY_IMPL overrides the check in tests
+# (docs/TESTING.md §3).
+tvr_runtime_verify_feed_signature() {
+    local -n __vfp=$2
+    local __inrelease=$1
+    __vfp=''
+    [ -f "$__inrelease" ] || return 1
+    if [ -n "$TVR_RUNTIME_VERIFY_IMPL" ]; then
+        "$TVR_RUNTIME_VERIFY_IMPL" "$__inrelease" __vfp
+        return "$?"
+    fi
+    command -v gpgv >/dev/null 2>&1 || {
+        tvr_err 'runtime install: gpgv is unavailable; APT signature verification cannot be confirmed'
+        return 1
+    }
+    local __kr __ok=0
+    for __kr in "${PREFIX:-}/etc/apt/trusted.gpg.d/"*.gpg; do
+        [ -f "$__kr" ] || continue
+        if gpgv --keyring "$__kr" "$__inrelease" >/dev/null 2>&1; then
+            __ok=1
+            break
+        fi
+    done
+    [ "$__ok" -eq 1 ] || return 1
+    # Best-effort signer evidence from the verified metadata; '-' when the
+    # metadata carries no labeled Fingerprint: line (schema accepts '-').
+    tvr_runtime_feed_signer_fingerprint "$__inrelease" __vfp || __vfp='-'
+    [ -n "$__vfp" ] || __vfp='-'
+    return 0
+}
+
 tvr_runtime_feed_signer_fingerprint() {
     local -n __fp=$2
     local __file=$1
@@ -1170,9 +1174,9 @@ tvr_runtime_print_plan_blocked() {
     tvr_out '    1. install:glibc-repo       (existing trusted Termux APT source; its post-install configures the termux-glibc feed and refreshes the index)'
     tvr_out '    2. verify:feed-stanza       (exactly one new source stanza: URI/distribution/component)'
     tvr_out '    3. refresh:apt-index        (only if no verified feed InRelease exists; skipped otherwise)'
-    tvr_out '    4. verify:feed-signature    (signer fingerprint from APT verification evidence vs the release pin)'
-    tvr_out '    5. install:glibc            (only after the signer match)'
-    tvr_out '    6. install:patchelf-glibc   (only after the signer match)'
+    tvr_out '    4. verify:feed-signature    (InRelease verifies against the existing trusted APT keyring; signer evidence recorded)'
+    tvr_out '    5. install:glibc            (only after signature verification)'
+    tvr_out '    6. install:patchelf-glibc   (only after signature verification)'
     tvr_out '    7. record:provenance        (state.v1, under the mutation lock)'
     tvr_out '  glibc-runner is optional and is not assumed to exist in the feed (R-14).'
     tvr_out '  external side effects: APT index/package changes; package maintainer scripts run.'
@@ -1193,9 +1197,9 @@ tvr_runtime_print_plan_dryrun() {
     tvr_out '    1. install:glibc-repo       (existing trusted Termux APT source; its post-install configures the termux-glibc feed and refreshes the index)'
     tvr_out '    2. verify:feed-stanza       (exactly one new source stanza: URI/distribution/component)'
     tvr_out '    3. refresh:apt-index        (only if no verified feed InRelease exists; skipped otherwise)'
-    tvr_out '    4. verify:feed-signature    (signer fingerprint from APT verification evidence vs the release pin)'
-    tvr_out '    5. install:glibc            (only after the signer match)'
-    tvr_out '    6. install:patchelf-glibc   (only after the signer match)'
+    tvr_out '    4. verify:feed-signature    (InRelease verifies against the existing trusted APT keyring; signer evidence recorded)'
+    tvr_out '    5. install:glibc            (only after signature verification)'
+    tvr_out '    6. install:patchelf-glibc   (only after signature verification)'
     tvr_out '    7. record:provenance        (state.v1, under the mutation lock)'
     tvr_out '  glibc-runner is optional and is not assumed to exist in the feed (R-14).'
     tvr_out '  external side effects (planned): APT index/package changes; package maintainer scripts run.'
@@ -1216,9 +1220,9 @@ tvr_runtime_print_plan() {
     tvr_out '    1. install:glibc-repo       (existing trusted Termux APT source; its post-install configures the termux-glibc feed and refreshes the index)'
     tvr_out '    2. verify:feed-stanza       (exactly one new source stanza: URI/distribution/component)'
     tvr_out '    3. refresh:apt-index        (only if no verified feed InRelease exists; skipped otherwise)'
-    tvr_out '    4. verify:feed-signature    (signer fingerprint from APT verification evidence vs the release pin)'
-    tvr_out '    5. install:glibc            (only after the signer match)'
-    tvr_out '    6. install:patchelf-glibc   (only after the signer match)'
+    tvr_out '    4. verify:feed-signature    (InRelease verifies against the existing trusted APT keyring; signer evidence recorded)'
+    tvr_out '    5. install:glibc            (only after signature verification)'
+    tvr_out '    6. install:patchelf-glibc   (only after signature verification)'
     tvr_out '    7. record:provenance        (state.v1, under the mutation lock)'
     tvr_out '  glibc-runner is optional and is not assumed to exist in the feed (R-14).'
     tvr_out '  external side effects: APT index/package changes; package maintainer scripts run.'
@@ -1275,18 +1279,6 @@ runtime_install_cmd() {
         esac
         shift
     done
-
-    # ---- Release gate FIRST  ----------------------------------
-    local pinned
-    pinned=$(tvr_runtime_pinned_fingerprint)
-    if [ -z "$pinned" ]; then
-        tvr_runtime_print_plan_blocked 'feed signer fingerprint not yet reviewed and pinned '
-        return "$TVR_EXIT_TRUST_FAILURE"
-    fi
-    if ! tvr_runtime_hex_fingerprint_ok "$pinned"; then
-        tvr_runtime_print_plan_blocked 'compiled release pin is malformed (release profile error; the accepted design rule)'
-        return "$TVR_EXIT_TRUST_FAILURE"
-    fi
 
     # ---- Live package-format detection (pure, zero execution; the accepted design rule) --
     local prefix=${PREFIX:-} fmt mgr fired sig
@@ -1461,24 +1453,11 @@ runtime_install_cmd() {
         return "$TVR_EXIT_VALIDATION_ROLLED_BACK"
     fi
     local extracted_fp=''
-    if ! tvr_runtime_feed_signer_fingerprint "$inrelease" extracted_fp; then
+    if ! tvr_runtime_verify_feed_signature "$inrelease" extracted_fp; then
         if ! tvr_tx_set_step_state "$tx_id" 0004 failed 1; then
             tvr_err "runtime install: could not record the failed step in transaction $tx_id (manual review required)"
         fi
-        tvr_runtime_install_finalize_failure "$tx_id" external-state-unknown 'signer fingerprint extraction from the APT verification evidence was unreliable (zero/multiple/malformed matches; the accepted design rule); blocked before installing any runtime package' "$done_actions"
-        return "$TVR_EXIT_TRUST_FAILURE"
-    fi
-    tvr_runtime_fingerprint_matches "$extracted_fp" "$pinned"
-    local match_rc=$?
-    if [ "$match_rc" -ne 0 ]; then
-        if ! tvr_tx_set_step_state "$tx_id" 0004 failed 1; then
-            tvr_err "runtime install: could not record the failed step in transaction $tx_id (manual review required)"
-        fi
-        if [ "$match_rc" -eq 2 ]; then
-            tvr_runtime_install_finalize_failure "$tx_id" external-state-unknown 'the compiled release pin is empty or malformed; the fingerprint gate is unusable; blocked before installing any runtime package' "$done_actions"
-        else
-            tvr_runtime_install_finalize_failure "$tx_id" external-state-unknown 'the actual feed signer fingerprint does not match the independently reviewed release pin; blocked before installing any runtime package (docs/SECURITY.md §4 step 5)' "$done_actions"
-        fi
+        tvr_runtime_install_finalize_failure "$tx_id" external-state-unknown 'the feed metadata does not verify against the existing trusted APT keyring of this device; no runtime package was installed' "$done_actions"
         return "$TVR_EXIT_TRUST_FAILURE"
     fi
     if ! tvr_tx_set_step_state "$tx_id" 0004 succeeded 0; then
@@ -1566,7 +1545,7 @@ runtime_install_cmd() {
     tvr_out "  transaction: $tx_id (final_state: committed)"
     tvr_out '  package actions reported successful by the backend: glibc-repo (source only), glibc, patchelf-glibc'
     tvr_out "  feed: $feed_uri distribution=$feed_dist component=$feed_comp"
-    tvr_out '  signer fingerprint matched the independently reviewed release pin; provenance recorded in state.v1'
+    tvr_out '  feed metadata verified against the existing trusted APT keyring; provenance recorded in state.v1'
     tvr_out '  glibc-runner: optional; not installed (not assumed to exist in the feed; R-14)'
     return "$TVR_EXIT_OK"
 }

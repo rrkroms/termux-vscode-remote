@@ -31,7 +31,7 @@ Do not use a free-form success string as the only representation. Stable check I
 ### Repository and package provenance
 - glibc packages installed or missing.
 - repository origin is known and matches an approved canonical URL.
-- signing-key fingerprint is known and approved.
+- the feed metadata verifies against the device's existing trusted APT keyring (amended 2026-12-28; see the decision log).
 - package signatures are being verified.
 - package version is compatible with the current runtime profile.
 
@@ -127,4 +127,4 @@ Never infer `SSH_SESSION_VERIFIED` from `sshd -T` alone. `verify-session` writes
 
 ## Package provenance and external effects
 
-Diagnostics report package format/manager, configured feed identity, repository verification result and package versions. Report the APT signer fingerprint only when it is verified and matches the release-pinned value; otherwise use `UNKNOWN`/`MISMATCH` and block automated installation. Package installation effects are explicitly labeled external/non-reversible by TVR. Never print APT credentials, repository auth headers, full environment or private identifiers.
+Diagnostics report package format/manager, configured feed identity, repository verification result and package versions. Report the APT signer fingerprint when the verified metadata exposes one and signature verification passed; otherwise use `UNKNOWN` and block automated installation on verification failure. Package installation effects are explicitly labeled external/non-reversible by TVR. Never print APT credentials, repository auth headers, full environment or private identifiers.

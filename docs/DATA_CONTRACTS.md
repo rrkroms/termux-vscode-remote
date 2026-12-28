@@ -104,7 +104,7 @@ Allowed keys (all unique). Every file must contain the twelve required keys; the
 **Optional evidence/provenance fields:**
 - `runtime_source_id` (`termux-glibc-apt`, `termux-pacman-gpkg`, `termux-pacman-gpkg-dev`, `pre-existing-unknown`, `none`)
 - `package_source_uri` (redacted on export)
-- `package_signer_fingerprint` (full verified fingerprint; never infer from a key name)
+- `package_signer_fingerprint` (full verified fingerprint, or `-` when the verified metadata exposes no labeled fingerprint; never infer from a key name; amended 2026-12-28)
 - `package_signature_status` (`verified`, `failed`, `unknown`, `not-applicable`)
 - `glibc_version`
 - `glibc_loader_logical_path`

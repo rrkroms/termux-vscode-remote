@@ -1,6 +1,6 @@
 # Getting started — project and user workflow
 
-**Important:** TVR's Phases 0–3 foundation is implemented and unit-tested: `tvr --help`, `tvr version`, `tvr status`, `tvr runtime status`, `tvr runtime verify`, and `tvr ssh status` work on a native Termux target; `tvr runtime install` prints its plan and is blocked at the signer-fingerprint gate. All other `tvr` commands below describe planned behavior and do not work until their implementing phases land .
+**Important:** TVR's Phases 0–3 foundation is implemented and unit-tested: `tvr --help`, `tvr version`, `tvr status`, `tvr runtime status`, `tvr runtime verify`, and `tvr ssh status` work on a native Termux target; `tvr runtime install` runs the full gated sequence (feed setup, signature verification against the device's trusted keyring, package install, provenance) with `--yes`. All other `tvr` commands below describe planned behavior and do not work until their implementing phases land .
 
 ## 1. What the user needs
 

@@ -252,7 +252,7 @@ See `STATE_MACHINES.md`, `DATA_CONTRACTS.md` and `SECURITY.md` for normative det
 
 `runtime` first identifies the active Termux package format/manager. The `pkg` wrapper may invoke APT or Pacman; package manager identity is discovered, not guessed. [R-20] [R-25]
 
-- Debian/APT format: v1 may configure the separate glibc APT feed through the Termux `glibc-repo` package, after explicit approval, normal APT signature verification and a match to the independently reviewed release-pinned signer fingerprint. Until the fingerprint is pinned, installation is blocked. `glibc-repo` is a source-enabler; `glibc` and `patchelf-glibc` are separate packages. `glibc-runner` is optional. [R-18] [R-19]
+- Debian/APT format: v1 may configure the separate glibc APT feed through the Termux `glibc-repo` package, after explicit approval and normal APT signature verification against the device's existing trusted keyring; TVR confirms the feed metadata with gpgv against that keyring and fails closed when nothing verifies. `glibc-repo` is a source-enabler; `glibc` and `patchelf-glibc` are separate packages. `glibc-runner` is optional. [R-18] [R-19] (amended 2026-12-28; see the decision log)
 - Pacman format: v1 does not add `gpkg` or `gpkg-dev`, does not switch package manager and does not install packages. Existing runtime can be diagnosed read-only if provenance is known. The two community sources must not be mixed. [R-22]
 - Package manager effects are external side effects. The transaction engine can restore TVR-owned config/files but cannot guarantee package database/dependency rollback.
 

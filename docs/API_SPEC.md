@@ -116,7 +116,7 @@ Never export usernames, device/product names, host aliases, IP addresses, SSIDs,
 | 7 | Mutation lock held/concurrent mutation. |
 | 8 | State, ownership or backup integrity failure. |
 | 9 | Unknown/disabled Microsoft launcher profile. |
-| 10 | Repository metadata signature/trust failure. `runtime install` exits 10 pre-mutation when the feed signer fingerprint is not pinned (distinguished in check rows from a signature mismatch, which also exits 10). |
+| 10 | Repository metadata signature/trust failure. `runtime install` exits 10 when the feed metadata does not verify against the device's existing trusted APT keyring (checked before any runtime package action; recorded as a transaction failure). |
 
 Exit code 0 never means Microsoft officially supports Android/Termux.
 

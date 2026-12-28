@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/test-runtime.sh — the implementation stage runtime provenance tests.
 # Covers docs/TESTING.md §5 cases 1–10 with fixture PREFIX trees and fixture
-# backends (never a live package database), the fingerprint comparator
+# backends (never a live package database), the signature verifier override
 # matrix, zero-execution proofs for detection/inventory, the pre-pin blocked
 # gate, and the pin-present SECURITY §4 sequence via the accessor override.
 
@@ -34,24 +34,10 @@ trap 'rm -rf -- "$work"' EXIT
 FP_A=$(printf '%064d' 10 | tr '0' 'a')
 FP_B=$(printf '%064d' 11 | tr '0' 'b')
 
-# ---------------------------------------------------------------------------
-# Comparator matrix .
-# ---------------------------------------------------------------------------
-tvr_runtime_fingerprint_matches "$FP_A" "$FP_A"; [ $? -eq 0 ] \
-    && ok 'comparator: identical fingerprints match' \
-    || not_ok 'comparator: identical fingerprints must match'
-tvr_runtime_fingerprint_matches "$(printf '%s' "$FP_A" | tr 'a-f' 'A-F')" "$FP_A"; [ $? -eq 0 ] \
-    && ok 'comparator: case-insensitive match' \
-    || not_ok 'comparator: case-insensitive match failed'
-tvr_runtime_fingerprint_matches "$FP_A" "$FP_B"; [ $? -eq 1 ] \
-    && ok 'comparator: different fingerprints mismatch (rc 1)' \
-    || not_ok 'comparator: mismatch must return 1'
-tvr_runtime_fingerprint_matches "$FP_A" ''; [ $? -eq 2 ] \
-    && ok 'comparator: empty pin returns 2' \
-    || not_ok 'comparator: empty pin must return 2'
-tvr_runtime_fingerprint_matches "$FP_A" 'abc123'; [ $? -eq 2 ] \
-    && ok 'comparator: malformed pin returns 2' \
-    || not_ok 'comparator: malformed pin must return 2'
+# Verifier overrides (docs/TESTING.md §3): the signature-verification step is
+# exercised through TVR_RUNTIME_VERIFY_IMPL, never against real keyrings.
+mock_verify_good() { local -n __v=$2; __v="$FP_A"; return 0; }
+mock_verify_bad()  { return 1; }
 
 # ---------------------------------------------------------------------------
 # Fixture PREFIX builders (docs/TESTING.md §5: never a live database).
@@ -184,36 +170,8 @@ echo "$status_out" | awk -F'\t' 'NR>1 && $6 !~ /^(TVR|Termux|Android|OpenSSH|Mic
     || not_ok 'runtime status must reject unknown options'
 
 # ---------------------------------------------------------------------------
-# Install: pre-pin blocked gate (§5 gates; the accepted design rule).
-# ---------------------------------------------------------------------------
-HOME="$work/home" PREFIX="$work/p-debian" runtime_install_cmd > "$work/blocked1.out" 2>&1
-[ $? -eq 10 ] && ok 'pre-pin install exits 10 (trust gate)' \
-    || not_ok 'pre-pin install must exit 10'
-HOME="$work/home" PREFIX="$work/p-debian" runtime_install_cmd --dry-run > "$work/blocked2.out" 2>&1
-[ $? -eq 10 ] && ok 'pre-pin dry-run exits 10 identically' \
-    || not_ok 'pre-pin dry-run must exit 10'
-cmp -s "$work/blocked1.out" "$work/blocked2.out" \
-    && ok 'pre-pin plain and --dry-run outputs are identical' \
-    || not_ok 'pre-pin plain vs dry-run outputs differ'
-[ -z "$TVR_RUNTIME_BACKEND_LOG" ] \
-    && ok 'pre-pin install makes zero backend calls' \
-    || not_ok "pre-pin install executed commands: $TVR_RUNTIME_BACKEND_LOG"
-[ ! -e "$work/home/.local/state/tvr" ] \
-    && ok 'pre-pin install creates no state root' \
-    || not_ok 'pre-pin install wrote state'
-grep -q 'BLOCKED' "$work/blocked1.out" \
-    && ok 'blocked plan carries the BLOCKED rows' \
-    || not_ok 'blocked plan missing BLOCKED rows'
-
-# --yes cannot bypass the missing pin (docs/API_SPEC.md §9/§4).
-HOME="$work/home" PREFIX="$work/p-debian" runtime_install_cmd --yes >/dev/null 2>&1
-[ $? -eq 10 ] && ok '--yes cannot bypass the missing pin (exit 10)' \
-    || not_ok '--yes must not bypass the pin gate'
-
-# ---------------------------------------------------------------------------
 # Install: pacman / unknown → exit 3 (§5 case 2).
 # ---------------------------------------------------------------------------
-tvr_runtime_pinned_fingerprint() { printf '%s' "$FP_A"; }
 HOME="$work/home" PREFIX="$work/p-pacman" runtime_install_cmd >/dev/null 2>&1
 [ $? -eq 3 ] && ok 'pacman-format install exits 3 (unsupported, read-only)' \
     || not_ok 'pacman install must exit 3'
@@ -272,11 +230,12 @@ backend_impl() {
     return 0
 }
 tvr_runtime_pkg_backend() { backend_impl "$@"; }
+TVR_RUNTIME_VERIFY_IMPL=mock_verify_good
 
 HOME="$fx/home" PREFIX="$fx/prefix" runtime_install_cmd --yes > "$work/pin.out" 2>&1
 pin_rc=$?
-[ "$pin_rc" -eq 0 ] && ok 'pin-present install with a matching signer exits 0' \
-    || not_ok "pin-present install rc=$pin_rc (see $work/pin.out)"
+[ "$pin_rc" -eq 0 ] && ok 'install with verified feed signature exits 0' \
+    || not_ok "install rc=$pin_rc (see $work/pin.out)"
 grep -q 'RESULT: committed' "$work/pin.out" \
     && ok 'install reports RESULT: committed' \
     || not_ok 'install result report missing'
@@ -288,7 +247,7 @@ tvr_state_get "$fx/home/.local/state/tvr/state.v1" "$TVR_HDR_STATE" state packag
 [ "$g" = 'debian' ] && ok 'provenance: package_format=debian recorded' \
     || not_ok "package_format=$g"
 tvr_state_get "$fx/home/.local/state/tvr/state.v1" "$TVR_HDR_STATE" state package_signer_fingerprint g
-[ "$g" = "$FP_A" ] && ok 'provenance: verified signer fingerprint recorded' \
+[ "$g" = "$FP_A" ] && ok 'provenance: signer fingerprint evidence recorded' \
     || not_ok "signer fingerprint=$g"
 tvr_state_get "$fx/home/.local/state/tvr/state.v1" "$TVR_HDR_STATE" state package_signature_status g
 [ "$g" = 'verified' ] && ok 'provenance: signature_status=verified' \
@@ -349,9 +308,8 @@ backend_impl() {
                 glibc-repo)
                     printf '%s\n' "$FEED_LINE" > "$fx/prefix/etc/apt/sources.list.d/glibc.list"
                     mkdir -p "$fx/prefix/var/lib/apt/lists"
-                    {
-                        printf 'Fingerprint: %s\nFingerprint: %s\n' "$FP_A" "$FP_B"
-                    } > "$fx/prefix/var/lib/apt/lists/packages-cf.termux.dev_apt_termux-glibc_dists_glibc_InRelease"
+                    printf 'Origin: termux-glibc\n' \
+                        > "$fx/prefix/var/lib/apt/lists/packages-cf.termux.dev_apt_termux-glibc_dists_glibc_InRelease"
                     ;;
                 *) return 0 ;;
             esac
@@ -359,12 +317,24 @@ backend_impl() {
         *) return 0 ;;
     esac
 }
+# The metadata exists but verifies against NO trusted keyring of the device.
+TVR_RUNTIME_VERIFY_IMPL=mock_verify_bad
 HOME="$fx/home" PREFIX="$fx/prefix" runtime_install_cmd --yes > "$work/sig.out" 2>"$work/sig.err"
-[ $? -eq 10 ] && ok 'unreliable signer evidence blocks (exit 10, §5 case 6)' \
-    || not_ok 'unreliable signature evidence must exit 10'
+[ $? -eq 10 ] && ok 'unverified feed metadata blocks (exit 10, §5 case 6)' \
+    || not_ok 'unverified signature must exit 10'
+{ cat "$work/sig.out"; cat "$work/sig.err"; } | grep -q 'does not verify against the existing trusted APT keyring' \
+    && ok 'the block names the trusted-keyring check' \
+    || not_ok 'block message missing the keyring wording'
 grep -q 'NOT rolled back' "$work/sig.out" \
     && ok 'signature failure reports package effects NOT rolled back ' \
     || not_ok 'signature failure report must state non-rollback'
+case "$TVR_RUNTIME_BACKEND_LOG" in
+    *'apt-install glibc '*|*'apt-install patchelf-glibc'*)
+        not_ok 'runtime packages were installed despite the failed verification' ;;
+    *)
+        ok 'no runtime package install ran after the failed verification' ;;
+esac
+TVR_RUNTIME_VERIFY_IMPL=""
 
 # Package failure: glibc-repo install fails → exit 5, external-state-unknown.
 fresh_fx pkgfail
