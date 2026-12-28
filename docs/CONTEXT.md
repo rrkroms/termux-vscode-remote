@@ -308,6 +308,30 @@ The historical launcher shape and the inserted `unset LD_PRELOAD` position are d
 | `apt-cache policy` format | Output is apt-version-dependent (mutable); parsers must fail closed to `unknown`/blocked — the exact format is re-captured at release QA alongside the signer-fingerprint evidence (TESTING §5 item 6) |
 | External fetch | The R-18 `glibc-repo` recipe re-check attempted 2026-12-26; network fetch unavailable from the session — the REFERENCES register keeps its 2026-12-25 check date and must be re-verified before any release claim |
 
+## 15. Android-VM exec-layer limitation (2026-12-28, verified on a second device)
+
+A live install-and-verify run on a second, VM-based Android device (an
+Android-in-Android virtual machine, kernel reported as `5.4.0-vmos`)
+produced the following verified observations:
+
+- The full `tvr runtime install` sequence committed successfully through
+  TVR: feed setup, stanza proof (including the resumed-install path),
+  signature verification against the device's existing trusted APT
+  keyring, package installation and provenance recording. No TVR-side
+  defect.
+- Every loader-scoped glibc invocation then failed with
+  `Could not find a PHDR: broken executable?` (rc 134), including the
+  loader's own `--version`, from any path, with `LD_PRELOAD` removed and
+  with seccomp disabled.
+- The error string exists only in the VM's own `/system/bin/linker64`
+  (Bionic), not in the glibc loader, which carries no `PT_INTERP` and is
+  byte-identical to the copy that works on real hardware.
+- Conclusion: the VM's exec layer routes non-Android ELF execution
+  through its system linker; an interpreter-less glibc loader cannot
+  start there. Android-in-Android VM environments are **unsupported**
+  for the glibc runtime approach — a device-class limitation, not a TVR
+  defect. Do not generalize it to real devices.
+
 ## 14. Runtime verification record (2026-12-26)
 
 **Evidence level:** integration-tested on the same anonymized reference target; live `tvr runtime verify` run all-PASS. Reproduction: `tvr runtime verify` and `bash tests/test-verify.sh`.

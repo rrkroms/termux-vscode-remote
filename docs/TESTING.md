@@ -131,6 +131,12 @@ On a documented AArch64 native Termux target:
 7. Test records capture Android API, kernel, Termux app/channel/version, architecture, Bash, OpenSSH, package format, repository metadata signer, runtime packages, client/extension/server commit, launcher hash and results.
 8. Test at least one server update/new commit and restore/rollback path.
 
+Environment scope (verified 2026-12-28, CONTEXT.md §15): the glibc runtime
+approach requires a real Android/Termux device. Android-in-Android VM
+environments (VMOS-class) cannot start the glibc loader — the VM exec layer
+routes non-Android ELFs through the system linker — and are unsupported as
+test targets regardless of TVR-side results.
+
 ## 10. Fault injection and regression
 
 Inject failure at every transaction boundary: before backup, after backup, after temp file creation, before rename, after rename, after SSH config validation, before signal, after signal, during package install, after launcher patch, and before state commit. Verify restart/doctor behavior for incomplete manifests. Simulate storage exhaustion and read-only directories. Confirm a package-manager failure is not falsely represented as filesystem rollback.
