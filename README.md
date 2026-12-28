@@ -40,6 +40,7 @@ On the Android device, inside Termux:
 pkg install -y git openssh
 git clone https://github.com/rrkroms/termux-vscode-remote.git
 cd termux-vscode-remote
+chmod +x tvr                   # zip downloads drop the exec bit; harmless otherwise
 
 ./tvr runtime install --yes    # glibc runtime, signature-verified, provenance recorded
 ./tvr ssh configure --yes      # SSH drop-in with the three server variables
