@@ -4,6 +4,34 @@ All notable changes to TVR are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 versions follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-beta.2] — 2026-12-29
+
+Corrections release: published under a new version because the beta.1 tag
+predates them (per Semantic Versioning 2.0.0, a released artifact is never
+modified in place).
+
+### Added
+
+- MIT LICENSE for TVR's own source code.
+- The worst-case release-gate item: the full suite must also pass in a
+  minimal shell with no inherited preload and no login-shell extras.
+
+### Fixed
+
+- The entry point and the parallel-race test script carried portable env
+  shebangs, but `/usr/bin/env` does not exist in Termux: direct execution
+  only worked when the caller's session carried the termux-exec preload.
+  Both now name the standard Termux interpreter, so direct execution works
+  in any shell.
+- The pre-push, pre-commit and commit-msg hygiene hooks (private branch)
+  had the same defect and are fixed the same way.
+
+### Changed
+
+- README rewritten as a usage guide: requirements, copy-paste quick start,
+  the maintenance loop across desktop updates, non-interference guarantees,
+  beta status with its reason, and the license notice.
+
 ## [1.0.0-beta.1] — 2026-12-28
 
 Feature-complete first release. **Beta**: the complete fresh-device path
