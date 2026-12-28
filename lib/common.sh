@@ -12,7 +12,7 @@
 # Version and schema compatibility (docs/API_SPEC.md §1: help/version print
 # usage/version and schema compatibility).
 # ---------------------------------------------------------------------------
-TVR_VERSION='0.1.0-dev'
+TVR_VERSION='1.0.0-beta.1'
 TVR_STATE_SCHEMA_COMPAT='TVR-STATE 1'
 TVR_BUILD_DESCRIPTION='diagnostics, state/transaction engine, runtime provenance and verification, SSH integration, launcher compatibility (patching requires an enabled profile)'
 

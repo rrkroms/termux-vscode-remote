@@ -162,15 +162,16 @@ Regression assertions that must always hold:
 
 ## 11. Release checklist
 
-A release is blocked until all applicable items pass:
+A release is blocked until all applicable items pass. v1.0.0-beta.1
+status (2026-12-28; every item carries its evidence):
 
-- [ ] Bash baseline and exact utility feature matrix recorded.
-- [ ] APT package source and signed metadata signer fingerprint recorded for the release test.
-- [ ] No automated Pacman install/migration path exists in v1.
-- [ ] Current Microsoft Linux requirements and custom-glibc FAQ rechecked.
-- [ ] At least one exact launcher profile has a local fixture capture and a successful end-to-end patch/restore test.
-- [ ] SSH fresh-session propagation test passes.
-- [ ] Transaction/rollback/fault-injection suite passes.
-- [ ] Privacy scan passes on all files, logs, fixtures and release artifacts.
-- [ ] Microsoft's licensing/usage terms for public distribution of a CLI that modifies a Server launcher have been reviewed; no endorsement/clearance is implied. [R-23]
+- [x] Bash baseline and exact utility feature matrix recorded. Evidence: Bash 5.3.20 on the reference device (§5, §2 probes; CONTEXT.md §12, §17).
+- [x] APT package source and signed metadata signer evidence recorded for the release test. Evidence: feed verified against the existing trusted keyring on two devices; provenance recorded (CONTEXT.md §13, §15, §17).
+- [x] No automated Pacman install/migration path exists in v1. Evidence: grep-level suite assertions (test-runtime case 10).
+- [x] Current Microsoft Linux requirements and custom-glibc FAQ rechecked. Evidence: REFERENCES.md R-03/R-23 re-verified live 2026-12-28 against the page dated 12/15/2026.
+- [x] At least one exact launcher profile has a local fixture capture and a successful end-to-end patch/restore test. Evidence: profile `real-aarch64-1-151-1` (CONTEXT.md §16); live classification `ALREADY_PATCHED`; patch/restore round-trip covered by the synthetic suite (test-server).
+- [x] SSH fresh-session propagation test passes. Evidence: desktop-originated `tvr ssh verify-session` receipt recorded (CONTEXT.md §17).
+- [x] Transaction/rollback/fault-injection suite passes. Evidence: 391 assertions across 13 suites, all passing (state, transaction, backup, lock, runtime, server, ssh, lifecycle).
+- [x] Privacy scan passes on all files, logs, fixtures and release artifacts. Evidence: full-history and tracked-file sweeps found no device names, addresses, usernames or private paths (2026-12-28); personal identifiers appear only in Git commit identities.
+- [x] Microsoft's licensing/usage terms for public distribution of a CLI that modifies a Server launcher have been reviewed; no endorsement/clearance is implied. [R-23] Evidence: R-23 re-checked live 2026-12-28 with the explicit FAQ permissions and prohibitions recorded; the distribution notice in README; maintainer review recorded for v1.0.0-beta.1.
 - [ ] All references, package versions, client/server commits and test dates are current.

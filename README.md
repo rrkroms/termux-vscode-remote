@@ -112,6 +112,34 @@ The official Remote-SSH extension downloads and manages the matching Server. It 
 
 Microsoft documents licensing limits for Remote Development components and public/commercial services built on them. TVR is a local CLI, but its launcher modification needs licensing review before public product distribution. This project does not claim Microsoft endorsement or legal clearance. [R-23]
 
+## License and usage notice
+
+TVR is distributed as its own source code only. It contains no Microsoft
+software: the Remote-SSH extension and the VS Code Server are downloaded
+and managed by Microsoft's own tooling on your devices, and TVR never
+redistributes, rehosts or replaces them.
+
+Microsoft's Remote Development FAQ permits using the extensions, for
+personal or corporate use, to connect to your own machines, and permits
+documenting how other tooling is used in conjunction with them. It
+prohibits building public or commercial products or services on top of
+the Remote Development components and prohibits other VS Code extensions
+that extend or manipulate them.
+
+TVR is not a VS Code extension and is not a service built on the Server:
+it is a host-side preparation and recovery tool for the workaround
+Microsoft itself documents for custom-glibc hosts. You run it on your
+own device, for your own client connections, at your own discretion.
+
+- TVR is not endorsed by, affiliated with, or cleared by Microsoft.
+- Android/Termux is not a Microsoft-supported SSH host; expect the
+  unsupported-connection banner and accept the workaround's terms.
+- You are responsible for complying with the license terms of the
+  Microsoft products you use with TVR on your devices.
+- A launcher modification performed by TVR is transactional: backed up,
+  verified, and restorable; a pre-existing manual launcher modification
+  is never claimed or overwritten.
+
 ## Testing and evidence
 
 Read [`docs/TESTING.md`](docs/TESTING.md) before implementation. Current reference-device observations do not prove a universal Android compatibility matrix. Package-source signer, actual kernel version, and exact Microsoft launcher fixture/hash remain release evidence gates.
