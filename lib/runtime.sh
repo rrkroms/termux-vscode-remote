@@ -723,6 +723,7 @@ runtime_status_cmd() {
 # ---------------------------------------------------------------------------
 TVR_RUNTIME_BACKEND_LOG=''
 TVR_RUNTIME_BACKEND_IMPL=''
+TVR_RUNTIME_VERIFY_IMPL=''
 
 tvr_runtime_backend_log_reset() {
     TVR_RUNTIME_BACKEND_LOG=''
@@ -1041,7 +1042,7 @@ tvr_runtime_verify_feed_signature() {
     local __inrelease=$1
     __vfp=''
     [ -f "$__inrelease" ] || return 1
-    if [ -n "$TVR_RUNTIME_VERIFY_IMPL" ]; then
+    if [ -n "${TVR_RUNTIME_VERIFY_IMPL:-}" ]; then
         "$TVR_RUNTIME_VERIFY_IMPL" "$__inrelease" __vfp
         return "$?"
     fi
