@@ -373,3 +373,32 @@ launcher profile `real-aarch64-1-151-1`:
 - the scoped-loader Node verification passes against the live server binary;
 - Android-in-Android VM targets cannot run the glibc loader (§15) — the
   reference device is real hardware.
+
+## 17. End-to-end acceptance record (2026-12-28, end-to-end-tested)
+
+The full official Remote-SSH workflow was accepted live on the reference
+AArch64 device (real hardware, the same device as §16) with the user's
+desktop VS Code Stable client and the official Remote-SSH extension:
+
+- client: desktop VS Code Stable 1.151.1, Remote-SSH extension;
+- host: native Termux, Android 12 (API 33), kernel
+  `5.10.168-android12`, aarch64, Bash 5.3.20, OpenSSH 10.6p2,
+  glibc package 2.44, Git 2.56.1;
+- server: installed and managed by Microsoft's extension (never TVR),
+  commit `5333c1dd678257d8b3d71cbd683e0923ad2d3d0d`;
+- launcher: `bin/code-server`, classified `ALREADY_PATCHED` against the
+  locally enabled profile (§16); the accepted insertion was present from
+  the user's pre-TVR manual setup and is preserved untouched;
+- fresh-session SSH proof: the desktop client executed
+  `tvr ssh verify-session` over SSH; all three custom-glibc variables
+  verified, receipt recorded (§14 method);
+- in-session proof: the VS Code remote terminal environment carries all
+  three variables from the managed drop-in (user-executed, output
+  reviewed); the workspace, remote terminal and Git operations run inside
+  this session — the acceptance session itself hosts the development of
+  the tool being accepted;
+- environment boundary: Android-in-Android VM targets cannot run the
+  glibc loader (§15) and are excluded from the acceptance scope.
+
+Evidence label: end-to-end-tested. No device names, addresses, ports,
+usernames or network identifiers are recorded here.

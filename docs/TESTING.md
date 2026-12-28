@@ -137,6 +137,12 @@ environments (VMOS-class) cannot start the glibc loader — the VM exec layer
 routes non-Android ELFs through the system linker — and are unsupported as
 test targets regardless of TVR-side results.
 
+End-to-end acceptance (CONTEXT.md §17): completed 2026-12-28 on the
+reference AArch64 device with the desktop VS Code Stable 1.151.1 client —
+connect, server-through-runtime, workspace, remote terminal with the three
+variables from the managed drop-in, Git operations, fresh-session proof and
+`ALREADY_PATCHED` launcher classification. Label: end-to-end-tested.
+
 ## 10. Fault injection and regression
 
 Inject failure at every transaction boundary: before backup, after backup, after temp file creation, before rename, after rename, after SSH config validation, before signal, after signal, during package install, after launcher patch, and before state commit. Verify restart/doctor behavior for incomplete manifests. Simulate storage exhaustion and read-only directories. Confirm a package-manager failure is not falsely represented as filesystem rollback.
