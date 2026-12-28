@@ -82,7 +82,7 @@ race_root="$work/race"
 mkdir -p "$race_root"
 winner_script="$work/acquirer.sh"
 cat > "$winner_script" <<'EOF'
-#!/usr/bin/env bash
+#!/data/data/com.termux/files/usr/bin/bash
 set -u
 root=$1
 . "$2/lib/common.sh"

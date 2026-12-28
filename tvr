@@ -1,4 +1,7 @@
-#!/usr/bin/env bash
+#!/data/data/com.termux/files/usr/bin/bash
+# The interpreter path is the standard Termux prefix: /usr/bin/env does
+# not exist in Termux without the termux-exec preload, so a portable
+# shebang would make direct execution depend on the caller's environment.
 # tvr — Termux VS Code Remote compatibility manager (control-plane CLI).
 #
 # the implementation stage build: read-only help/version only. See docs/API_SPEC.md (command
